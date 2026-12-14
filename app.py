@@ -80,6 +80,16 @@ with tab2:
     store_info = df[df['상호명'] == selected_store].iloc[0]
     store_reviews = reviews_df[reviews_df['정규화_가게명'] == selected_store].copy()
 
+    # reviews_scored.csv에 '판독사유' 컬럼이 없는 경우 가중치 기준으로 자동 생성
+    if '판독사유' not in store_reviews.columns:
+        def get_reason(w):
+            if w < 0.7:
+                return '리뷰이벤트/홍보·단문 패턴 감점'
+            elif w > 1.0:
+                return '재방문/단골 인증(+)'
+            return '일반 정상 리뷰'
+        store_reviews['판독사유'] = store_reviews['trust_weight'].apply(get_reason)
+
     col1, col2, col3, col4 = st.columns(4)
     col1.metric("총 수집 리뷰", f"{int(store_info['총수집리뷰수'])}건")
     col2.metric("기존 단순 별점", f"{store_info['raw_rating']:.2f}점")
@@ -97,6 +107,7 @@ with tab2:
         use_container_width=True,
         height=400
     )
+
 
 with tab3:
     st.subheader("이 리뷰, 영수증 이벤트 알바일까?")
