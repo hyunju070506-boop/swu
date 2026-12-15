@@ -215,8 +215,11 @@ with tab2:
     )
 
 with tab3:
-    st.subheader("🔬 빅데이터 기반 리뷰 가중치 산정 & 어뷰징 선별 메커니즘")
-    st.markdown("공릉동 실제 리뷰 **795건**에서 도출한 **6가지 언어·행동 피처**를 적용하여, 개별 리뷰가 식당 별점에 미치는 영향력을 실시간으로 시뮬레이션합니다.")
+    st.subheader("🔬 3중 빅데이터 융합 리뷰 가중치 판독 메커니즘")
+    st.markdown(
+        "**① 네이버 쇼핑 20만 건(감성·문체 학습)** + **② 공릉동 리뷰 795건(행동 패턴)** + **③ 공공 상권데이터(개업·업력 안정성)**를 결합해 "
+        "가상 테스트 매장에 리뷰가 등록되었을 때의 **가중치 변화와 평점 방어 효과**를 시뮬레이션합니다."
+    )
 
     st.caption("💡 시연용 샘플 문구 바로 넣기:")
     b1, b2, b3 = st.columns(3)
@@ -233,31 +236,23 @@ with tab3:
     default_text = st.session_state.get('sample_text', "정말 맛있고 다음번에는 가족들이랑 또 오고 싶어요!")
     default_rating = st.session_state.get('sample_rating', 5.0)
 
-    # 기준 식당 선택 (가상 비교샘플 포함)
-    target_store_name = st.selectbox(
-        "시뮬레이션 기준 식당 선택 (이 식당에 새 리뷰가 등록된다고 가정)",
-        df['상호명'].tolist(),
-        index=len(df) - 1  # 기본값: [가상 비교샘플] 공릉 체험단집중 식당
-    )
-    target_row = df[df['상호명'] == target_store_name].iloc[0]
-
     col_in1, col_in2 = st.columns([3, 1])
     with col_in1:
         user_review = st.text_area("판독할 리뷰 본문 입력", value=default_text, height=110)
     with col_in2:
         user_rating = st.select_slider("부여된 별점", options=[1.0, 2.0, 3.0, 4.0, 4.5, 5.0], value=default_rating)
 
-    if st.button("⚙️ 다차원 가중치 메커니즘 실행", type="primary", use_container_width=True):
+    if st.button("⚙️ 3중 융합 가중치 메커니즘 실행", type="primary", use_container_width=True):
         if user_review.strip() == "":
             st.warning("리뷰 내용을 먼저 입력해 주세요.")
         else:
-            final_w, step_logs, p_cnt, b_cnt = evaluate_review_mechanism(user_review, user_rating)
-            percentile = (reviews_df['trust_weight'] <= final_w).mean() * 100
+            # 가상 시뮬레이션 기준값 고정 (실제 영업 매장 제외)
+            sim_years = 0.6
+            base_n = 50.0
+            base_raw = 4.92
+            base_true = 3.58
 
-            # 기준 식당의 기존 AI 보정 평점에 새 리뷰 1건(가중치 final_w)이 추가되었을 때의 실제 보정 별점 계산
-            base_n = float(target_row['총수집리뷰수'])
-            base_true = float(target_row['true_score'])
-            base_raw = float(target_row['raw_rating'])
+            final_w, step_logs, p_cnt, b_cnt = evaluate_review_mechanism(user_review, user_rating, sim_years)
 
             new_raw_avg = (base_raw * base_n + user_rating * 1.0) / (base_n + 1.0)
             new_true_avg = (base_true * base_n + user_rating * final_w) / (base_n + final_w)
@@ -270,7 +265,6 @@ with tab3:
             else:
                 st.info(f"✅ **일반 정상 리뷰 판정** — 평점 반영 비중 **{int(final_w*100)}%** 적용")
 
-            # 직관적인 3단 핵심 지표 카드
             m1, m2, m3 = st.columns(3)
             m1.metric(
                 "리뷰 반영 가중치",
@@ -278,18 +272,26 @@ with tab3:
                 delta=f"{final_w - 1.00:+.2f} 가감"
             )
             m2.metric(
-                "단순 합산 시 식당 별점",
+                "단순 합산 시 가상 별점",
                 f"{new_raw_avg:.3f}점",
-                delta=f"{new_raw_avg - base_raw:+.3f}점 (기존 {base_raw:.2f}점)",
+                delta=f"{new_raw_avg - base_raw:+.3f}점 (기준 {base_raw:.2f}점)",
                 delta_color="off"
             )
             m3.metric(
-                "AI 판정 후 실제 별점",
+                "AI 판정 후 보정 별점",
                 f"{new_true_avg:.3f}점",
-                delta=f"{new_true_avg - base_true:+.3f}점 (기존 {base_true:.2f}점)"
+                delta=f"{new_true_avg - base_true:+.3f}점 (기준 {base_true:.2f}점)"
             )
 
-            st.caption(f"※ 참고: 공릉동 수집 리뷰 795건 중 신뢰도 상위 {100 - percentile:.1f}% 수준 | 만약 이와 동일한 패턴의 리뷰 20건이 연속 유입될 경우, 단순 별점은 **{(base_raw*base_n + user_rating*20)/(base_n+20):.2f}점**까지 치솟지만 AI 보정 별점은 **{(base_true*base_n + user_rating*final_w*20)/(base_n+final_w*20):.2f}점**으로 방어됩니다.")
+            st.info(
+                f"📌 **누적 유입 방어 시뮬레이션 (가상 테스트 매장 기준):** "
+                f"동일 패턴 리뷰가 20건 연속 등록될 경우, 기존 단순 평균은 **{(base_raw*base_n + user_rating*20)/(base_n+20):.2f}점**으로 왜곡되지만 "
+                f"AI 보정 별점은 **{(base_true*base_n + user_rating*final_w*20)/(base_n+final_w*20):.2f}점**으로 방어됩니다."
+            )
+
+            st.markdown("#### 📊 단계별 3중 데이터 가중치 산출 과정 (Algorithm Trace)")
+            st.table(pd.DataFrame(step_logs))
+은 **{(base_raw*base_n + user_rating*20)/(base_n+20):.2f}점**까지 치솟지만 AI 보정 별점은 **{(base_true*base_n + user_rating*final_w*20)/(base_n+final_w*20):.2f}점**으로 방어됩니다.")
 
             st.markdown("#### 📊 단계별 가중치 산출 과정 (Algorithm Trace)")
             st.table(pd.DataFrame(step_logs))
